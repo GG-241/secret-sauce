@@ -1,0 +1,12 @@
+data/
+backups/
+dist/
+node_modules/
+build/icon.iconset/
+.runtime/
+.install-state
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+coverage/

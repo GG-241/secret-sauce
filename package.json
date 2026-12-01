@@ -1,0 +1,58 @@
+{
+  "name": "secret-sauce",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A local, encrypted personal journal.",
+  "main": "electron/main.js",
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "scripts": {
+    "start": "./start.sh",
+    "desktop": "electron .",
+    "test": "node --test",
+    "check": "sh -n install.sh && sh -n start.sh && sh -n stop.sh && sh -n uninstall.sh && sh -n backup.sh && sh -n restore.sh && sh -n build_dmg.sh && sh -n scripts/notarize-macos.sh && node --check server.js && node --check electron/main.js && node --check electron/backup.js && node --check electron/preload.cjs && node --check lib/vault.js && node --check lib/journals.js && node --check lib/server.js && node --check public/app.js && node --check public/theme.js && node --check electron/theme.js",
+    "package:mac": "electron-builder --mac --universal --publish never",
+    "package:mac:unsigned": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --universal --publish never"
+  },
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "devDependencies": {
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "io.github.gg-241.secret-sauce",
+    "productName": "Secret Sauce",
+    "copyright": "Copyright © 2026 GG-241",
+    "asar": true,
+    "npmRebuild": false,
+    "files": [
+      "electron/**/*",
+      "lib/**/*",
+      "public/**/*",
+      "package.json",
+      "LICENSE.md",
+      "COMMERCIAL.md"
+    ],
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "mac": {
+      "category": "public.app-category.productivity",
+      "hardenedRuntime": true,
+      "entitlements": "build/entitlements.mac.plist",
+      "entitlementsInherit": "build/entitlements.mac.plist",
+      "gatekeeperAssess": false,
+      "target": [
+        "dmg"
+      ],
+      "artifactName": "Secret-Sauce-${version}-${arch}.${ext}"
+    },
+    "dmg": {
+      "title": "Secret Sauce ${version}",
+      "artifactName": "Secret-Sauce-${version}-${arch}.${ext}"
+    }
+  }
+}
