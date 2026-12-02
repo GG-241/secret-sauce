@@ -21,17 +21,9 @@
       <span id="auto-lock-countdown" class="auto-lock-countdown hidden" title="Time until inactivity auto-lock"></span>
       <span id="lock-status" class="lock-status"><span aria-hidden="true"></span> Locked</span>
       <button id="switch-journal-button" class="button ghost hidden" type="button">Journals</button>
-      <button id="settings-button" class="button ghost hidden" type="button">Settings</button>
+      <button id="settings-button" class="button ghost" type="button">Settings</button>
       <button id="lock-button" class="button secondary hidden" type="button">Lock now</button>
     </div>
-    <label class="theme-control">
-      <span class="visually-hidden">Theme</span>
-      <select id="theme-select" class="theme-select">
-        <option value="system">System theme</option>
-        <option value="light">Light theme</option>
-        <option value="dark">Dark theme</option>
-      </select>
-    </label>
   </header>
 
   <main>
@@ -75,6 +67,24 @@
       </div>
     </section>
 
+    <section id="import-view" class="import-shell hidden" aria-labelledby="import-title">
+      <p class="eyebrow">IMPORT BACKUP</p>
+      <h1 id="import-title" tabindex="-1">Review before importing</h1>
+      <div id="import-review">
+        <p class="muted">Nothing changes until you press Import. A safety copy of your current journals is made first.</p>
+        <div id="import-journals" class="import-journals"></div>
+        <p id="import-untouched" class="fine-print muted"></p>
+        <p id="import-error" class="error" role="alert"></p>
+        <div class="import-actions">
+          <button id="import-apply" class="button primary" type="button" disabled>Import</button>
+          <button id="import-cancel" class="button ghost" type="button">Cancel</button>
+          <button id="import-replace" class="button danger" type="button">Replace everything instead…</button>
+        </div>
+        <p class="fine-print muted">The import closes after 15 minutes without activity. <strong>Replace everything</strong> discards the comparison and swaps all journals here for the backup’s.</p>
+      </div>
+      <div id="import-result"></div>
+    </section>
+
     <section id="chooser-view" class="chooser-shell hidden" aria-labelledby="chooser-title">
       <div class="chooser-heading">
         <div>
@@ -91,7 +101,7 @@
       <div id="desktop-transfer" class="desktop-transfer hidden">
         <div>
           <h2>Transfer journals</h2>
-          <p class="fine-print muted">Export all journals as one encrypted backup and its checksum, or import a verified backup from another computer.</p>
+          <p class="fine-print muted">Export all journals as one encrypted backup and its checksum, or import a backup: you review it first, and it can be merged with the journals here.</p>
         </div>
         <div class="transfer-actions">
           <button id="export-backup-button" class="button secondary" type="button">Export backup…</button>
@@ -99,6 +109,16 @@
         </div>
       </div>
       <p class="fine-print muted">Journal names are visible on this device. Entries and journal contents remain encrypted.</p>
+      <details class="backup-help">
+        <summary>Backing up and moving to another computer</summary>
+        <ul>
+          <li><strong>Back up.</strong> Mac app: Export backup. Browser version: stop the app and run <code>./backup.sh</code>. Keep both files together.</li>
+          <li><strong>Secret key.</strong> Backups never contain it. Keep your recovery kit apart from your backups.</li>
+          <li><strong>New computer.</strong> Install the app, then use Import backup (Mac app) or <code>./restore.sh</code> (browser version). Open each journal with its passphrase, and its secret key once.</li>
+          <li><strong>Journal already there.</strong> The Mac app lets you review and merge. <code>./restore.sh</code> replaces everything on that computer.</li>
+        </ul>
+        <p class="fine-print muted">The full guide is <code>docs/BACKUP-AND-RESTORE.md</code> in the project.</p>
+      </details>
       <div class="reset-row">
         <button id="reset-app-button" class="button danger hidden" type="button">Reset app…</button>
       </div>
@@ -116,11 +136,21 @@
         <p id="auth-description">Enter this journal’s passphrase to decrypt your entries.</p>
         <label for="passphrase">Passphrase</label>
         <input id="passphrase" name="passphrase" type="password" autocomplete="current-password" required autofocus>
+        <div id="auth-secret-key-block" class="hidden">
+          <label for="auth-secret-key">Secret key</label>
+          <input id="auth-secret-key" type="text" maxlength="100" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SS1-XXXX-XXXX-…">
+          <p class="fine-print muted">From your recovery kit. This computer remembers it after you unlock.</p>
+        </div>
         <p id="auth-error" class="error" role="alert"></p>
         <button id="auth-submit" class="button primary full" type="submit">Unlock</button>
         <p class="fine-print muted">There is no passphrase recovery. Repeated failures may temporarily lock this journal, or permanently delete it if you chose that policy.</p>
       </form>
     </section>
+
+    <div id="weak-passphrase-notice" class="notice hidden" role="status">
+      <p><strong>Your passphrase is easy to guess.</strong> <span id="weak-passphrase-reasons"></span> Change it under Settings → Change passphrase.</p>
+      <button id="weak-passphrase-dismiss" class="button ghost" type="button">Dismiss</button>
+    </div>
 
     <div id="journal-view" class="journal-layout hidden">
       <aside class="sidebar" aria-label="Journal dates">
@@ -174,6 +204,7 @@
             <button id="save-button" class="button primary" type="submit">Save entry</button>
             <button id="cancel-edit" class="button ghost hidden" type="button">Cancel editing</button>
           </div>
+          <p id="quick-save-hint" class="fine-print muted quick-save-hint"></p>
         </form>
       </section>
     </div>
@@ -187,8 +218,24 @@
       <input id="new-journal-name" type="text" maxlength="60" autocomplete="off" required>
       <label for="new-journal-passphrase">Passphrase</label>
       <input id="new-journal-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+      <p id="create-passphrase-warning" class="warning hidden" role="status"></p>
+      <button id="create-suggest" class="button secondary suggest-button" type="button">Suggest a passphrase</button>
+      <div id="create-suggestion" class="suggestion hidden">
+        <output id="create-suggestion-text"></output>
+        <p class="fine-print muted">Write it down before you continue. Then use it and type it again to confirm.</p>
+        <button id="create-suggestion-use" class="button secondary" type="button">Use this passphrase</button>
+      </div>
       <label for="confirm-new-journal-passphrase">Confirm passphrase</label>
       <input id="confirm-new-journal-passphrase" type="password" minlength="12" maxlength="1024" autocomplete="new-password" required>
+
+      <div class="info-row"><label class="check-row"><input id="new-secret-key" type="checkbox"> <span>Add a secret key</span></label> <button class="info-button" type="button" aria-expanded="false" aria-controls="secret-key-info-create" aria-label="What is a secret key?">i</button></div>
+      <div id="secret-key-info-create" class="info-panel hidden">
+        <p><strong>What is a secret key?</strong> An extra code the app creates for you, like <code>SS1-ABCD-…</code>. It works as a second password: this journal opens only with your passphrase <strong>and</strong> the key together.</p>
+        <p><strong>Why use one?</strong> A backup is protected by your passphrase alone, so someone who copies it could try to guess a weak passphrase. Backups never contain the secret key, so guessing the passphrase is not enough.</p>
+        <p><strong>Day to day:</strong> You save the key once, in a recovery kit you print or store safely. This computer remembers it, so you only type your passphrase. On a new computer, or when you open a backup, the app asks for the key once. A wrong or missing key does not count as a failed attempt.</p>
+        <p><strong>Keep in mind:</strong> if you lose the passphrase <em>and</em> the key, nobody can recover the journal. Keep the recovery kit apart from your backups.</p>
+      </div>
+      <p class="fine-print muted">A second key, saved apart from this computer, so a copied journal or backup cannot be guessed. If you lose both the saved key and this computer's copy, the journal cannot be opened.</p>
 
       <label for="new-auto-lock">Auto-lock after inactivity (minutes)</label>
       <input id="new-auto-lock" type="number" min="1" max="1440" step="1" value="15" required>
@@ -216,7 +263,29 @@
 
   <dialog id="settings-dialog" class="passphrase-dialog" aria-labelledby="settings-title">
     <div class="passphrase-form">
-      <h2 id="settings-title">Journal settings</h2>
+      <h2 id="settings-title">Settings</h2>
+      <section class="preferences" aria-labelledby="preferences-title">
+        <h3 id="preferences-title">On this computer</h3>
+        <label for="theme-select">Theme</label>
+        <select id="theme-select">
+          <option value="system">System (follow the device)</option>
+          <option value="light">Light</option>
+          <option value="dark">Dark</option>
+        </select>
+        <label for="quick-save-select">Quick save entries with</label>
+        <select id="quick-save-select">
+          <option value="modifier">⌘ + Enter</option>
+          <option value="enter">Enter</option>
+          <option value="off">Off</option>
+        </select>
+        <p id="quick-save-description" class="fine-print muted"></p>
+        <p class="fine-print muted">These choices apply to every journal and are remembered on this computer.</p>
+      </section>
+      <div id="settings-locked-actions" class="form-actions">
+        <button id="settings-done" class="button primary" type="button">Done</button>
+      </div>
+      <div id="journal-settings-sections" class="hidden">
+      <h3 class="journal-settings-heading">This journal</h3>
       <form id="settings-form">
         <label for="settings-name">Journal name</label>
         <input id="settings-name" type="text" maxlength="60" required>
@@ -243,11 +312,27 @@
         </div>
       </form>
       <button id="open-change-passphrase" class="button secondary full" type="button">Change passphrase</button>
+      <section class="secret-key-section">
+        <h3 class="info-row">Secret key <button class="info-button" type="button" aria-expanded="false" aria-controls="secret-key-info-settings" aria-label="What is a secret key?">i</button></h3>
+        <div id="secret-key-info-settings" class="info-panel hidden">
+        <p><strong>What is a secret key?</strong> An extra code the app creates for you, like <code>SS1-ABCD-…</code>. It works as a second password: this journal opens only with your passphrase <strong>and</strong> the key together.</p>
+        <p><strong>Why use one?</strong> A backup is protected by your passphrase alone, so someone who copies it could try to guess a weak passphrase. Backups never contain the secret key, so guessing the passphrase is not enough.</p>
+        <p><strong>Day to day:</strong> You save the key once, in a recovery kit you print or store safely. This computer remembers it, so you only type your passphrase. On a new computer, or when you open a backup, the app asks for the key once. A wrong or missing key does not count as a failed attempt.</p>
+        <p><strong>Keep in mind:</strong> if you lose the passphrase <em>and</em> the key, nobody can recover the journal. Keep the recovery kit apart from your backups.</p>
+      </div>
+        <p id="secret-key-status" class="fine-print muted" role="status"></p>
+        <div class="form-actions">
+          <button id="secret-key-add" class="button secondary hidden" type="button">Add a secret key…</button>
+          <button id="secret-key-off" class="button secondary hidden" type="button">Turn off…</button>
+          <button id="secret-key-forget" class="button ghost hidden" type="button">Forget on this computer</button>
+        </div>
+      </section>
       <section class="danger-zone">
         <h3>Delete this journal</h3>
         <p>Permanently removes this journal and every entry in it. Other journals are not affected. Backup copies may still exist.</p>
         <button id="open-delete-journal" class="button danger-solid" type="button">Delete journal…</button>
       </section>
+      </div>
     </div>
   </dialog>
 
@@ -255,6 +340,7 @@
     <form id="delete-journal-form" class="passphrase-form">
       <h2 id="delete-journal-title">Delete journal?</h2>
       <p class="warning">This permanently deletes <strong id="delete-journal-name"></strong> and all its entries. This cannot be undone.</p>
+      <p class="fine-print muted">A remembered secret key stays on this computer, so earlier backups can still be opened.</p>
       <label for="delete-passphrase">Current passphrase</label>
       <input id="delete-passphrase" type="password" autocomplete="current-password" required>
       <label for="delete-confirmation">Type the journal name to confirm</label>
@@ -279,6 +365,7 @@
           <li>Backups you exported, and backup or pre-import safety folders</li>
           <li>System snapshots such as Time Machine. Reset is not secure erasure.</li>
           <li>Your theme choice</li>
+          <li>Secret keys remembered on this computer, so old backups can still be opened</li>
         </ul>
         <p class="fine-print muted">No passphrase is asked, so reset also works if you have forgotten one. It also means anyone using this device can do it.</p>
         <button id="reset-export" class="button secondary full hidden" type="button">Export backup first…</button>
@@ -307,11 +394,18 @@
   <dialog id="passphrase-dialog" class="passphrase-dialog" aria-labelledby="passphrase-title">
     <form id="passphrase-form" class="passphrase-form">
       <h2 id="passphrase-title">Change passphrase</h2>
-      <p class="muted">Your entries stay encrypted with the same random data key. The new passphrase protects it with a fresh salt.</p>
+      <p class="muted">Your entries are re-encrypted with a new key. Backups you made earlier still open with the old passphrase.</p>
       <label for="current-passphrase">Current passphrase</label>
       <input id="current-passphrase" type="password" autocomplete="current-password" required>
       <label for="new-passphrase">New passphrase</label>
       <input id="new-passphrase" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
+      <p id="change-passphrase-warning" class="warning hidden" role="status"></p>
+      <button id="change-suggest" class="button secondary suggest-button" type="button">Suggest a passphrase</button>
+      <div id="change-suggestion" class="suggestion hidden">
+        <output id="change-suggestion-text"></output>
+        <p class="fine-print muted">Write it down before you continue. Then use it and type it again to confirm.</p>
+        <button id="change-suggestion-use" class="button secondary" type="button">Use this passphrase</button>
+      </div>
       <label for="confirm-new-passphrase">Confirm new passphrase</label>
       <input id="confirm-new-passphrase" type="password" autocomplete="new-password" minlength="12" maxlength="1024" required>
       <p class="fine-print muted">There is still no recovery if you forget the new passphrase.</p>
@@ -319,6 +413,41 @@
       <div class="form-actions">
         <button id="passphrase-submit" class="button primary" type="submit">Change passphrase</button>
         <button id="passphrase-cancel" class="button ghost" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="secret-key-dialog" class="passphrase-dialog" aria-labelledby="secret-key-title">
+    <form id="secret-key-form" class="passphrase-form">
+      <h2 id="secret-key-title">Save your secret key</h2>
+      <p class="warning">You need this key and your passphrase to open the journal on another computer or from a backup. It is not stored in backups and cannot be recovered.</p>
+      <div class="suggestion"><output id="secret-key-code"></output></div>
+      <button id="secret-key-save" class="button secondary full" type="button">Save recovery kit…</button>
+      <p class="fine-print muted">Check that the file was saved, or print or write the key down. Keep it apart from your backups, for example in a password manager.</p>
+      <label for="secret-key-confirm">Type the last 4 characters of the key</label>
+      <input id="secret-key-confirm" type="text" maxlength="8" autocomplete="off" autocapitalize="characters" spellcheck="false" required>
+      <div id="secret-key-passphrase-block" class="hidden">
+        <label for="secret-key-passphrase">Current passphrase</label>
+        <input id="secret-key-passphrase" type="password" autocomplete="current-password">
+      </div>
+      <p id="secret-key-error" class="error" role="alert"></p>
+      <div class="form-actions">
+        <button id="secret-key-submit" class="button primary" type="submit" disabled>Turn on secret key</button>
+        <button id="secret-key-cancel" class="button ghost" type="button">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="secret-key-off-dialog" class="passphrase-dialog" aria-labelledby="secret-key-off-title">
+    <form id="secret-key-off-form" class="passphrase-form">
+      <h2 id="secret-key-off-title">Turn off the secret key?</h2>
+      <p class="muted">The journal will open with its passphrase alone, so copies of it can be guessed. Backups made while the key was on still need that key: keep your recovery kit.</p>
+      <label for="secret-key-off-passphrase">Current passphrase</label>
+      <input id="secret-key-off-passphrase" type="password" autocomplete="current-password" required>
+      <p id="secret-key-off-error" class="error" role="alert"></p>
+      <div class="form-actions">
+        <button id="secret-key-off-submit" class="button danger-solid" type="submit">Turn off</button>
+        <button id="secret-key-off-cancel" class="button ghost" type="button">Cancel</button>
       </div>
     </form>
   </dialog>

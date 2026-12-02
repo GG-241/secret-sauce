@@ -1,0 +1,6 @@
+eff_large_wordlist.txt is the "EFF Large Wordlist for Passphrases" by the Electronic
+Frontier Foundation, included unchanged. Source: https://www.eff.org/dice
+Used under the Creative Commons Attribution licence that EFF applies to its website
+content: https://www.eff.org/copyright
+
+It is not covered by the Secret Sauce licence in LICENSE.md.

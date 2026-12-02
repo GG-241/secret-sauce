@@ -1,6 +1,6 @@
 {
   "name": "secret-sauce",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "private": true,
   "type": "module",
   "description": "A local, encrypted personal journal.",
@@ -12,7 +12,7 @@
     "start": "./start.sh",
     "desktop": "electron .",
     "test": "node --test",
-    "check": "sh -n install.sh && sh -n start.sh && sh -n stop.sh && sh -n uninstall.sh && sh -n backup.sh && sh -n restore.sh && sh -n build_dmg.sh && sh -n scripts/notarize-macos.sh && node --check server.js && node --check electron/main.js && node --check electron/backup.js && node --check electron/preload.cjs && node --check lib/vault.js && node --check lib/journals.js && node --check lib/server.js && node --check public/app.js && node --check public/theme.js && node --check electron/theme.js",
+    "check": "sh -n install.sh && sh -n start.sh && sh -n stop.sh && sh -n uninstall.sh && sh -n backup.sh && sh -n restore.sh && sh -n build_dmg.sh && sh -n scripts/notarize-macos.sh && node --check server.js && node --check electron/main.js && node --check electron/backup.js && node --check electron/preload.cjs && node --check lib/vault.js && node --check lib/journals.js && node --check lib/server.js && node --check public/app.js && node --check public/theme.js && node --check public/strength.js && node --check public/import.js && node --check public/quicksave.js && node --check lib/suggest.js && node --check lib/errors.js && node --check lib/secretkey.js && node --check lib/revisions.js && node --check lib/merge.js && node --check lib/importer.js && node --check lib/keystore.js && node --check electron/keys.js && node --check electron/theme.js",
     "package:mac": "electron-builder --mac --universal --publish never",
     "package:mac:unsigned": "CSC_IDENTITY_AUTO_DISCOVERY=false electron-builder --mac --universal --publish never"
   },
@@ -26,6 +26,15 @@
     "productName": "Secret Sauce",
     "copyright": "Copyright © 2026 GG-241",
     "asar": true,
+    "electronFuses": {
+      "runAsNode": false,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "grantFileProtocolExtraPrivileges": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "resetAdHocDarwinSignature": true
+    },
     "npmRebuild": false,
     "files": [
       "electron/**/*",

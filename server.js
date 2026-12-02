@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { spawn } from 'node:child_process';
-import { dirname, join, resolve } from 'node:path';
+import { homedir } from 'node:os';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JournalManager } from './lib/journals.js';
 import { createJournalServer } from './lib/server.js';
+import { FileKeyStore } from './lib/keystore.js';
 
 const root = dirname(fileURLToPath(import.meta.url));
 const configuredDb = process.env.JOURNAL_DB_PATH ? resolve(process.env.JOURNAL_DB_PATH) : null;
@@ -19,6 +21,13 @@ if (!Number.isInteger(port) || port < 0 || port > 65_535) {
   process.exit(1);
 }
 
+const keyDirectory = resolve(process.env.JOURNAL_KEY_DIR || join(homedir(), '.secret-sauce', 'keys'));
+const fromData = relative(dataDirectory, keyDirectory);
+if (!isAbsolute(fromData) && !fromData.startsWith('..')) {
+  console.error('JOURNAL_KEY_DIR must be outside the journal data folder, or backups would contain the keys.');
+  process.exit(1);
+}
+
 let manager;
 try {
   manager = new JournalManager(dataDirectory, { legacyDbPath });
@@ -26,7 +35,7 @@ try {
   console.error(`Cannot open Secret Sauce data: ${error.message}`);
   process.exit(1);
 }
-const server = createJournalServer(manager);
+const server = createJournalServer(manager, { keyStore: new FileKeyStore(keyDirectory) });
 let shuttingDown = false;
 
 function shutdown() {

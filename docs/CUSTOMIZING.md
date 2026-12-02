@@ -30,7 +30,7 @@ JOURNAL_DATA_DIR="$(mktemp -d)" ./start.sh
 
 ## Take care with encryption
 
-The settings in `lib/vault.js` (the cipher, the `KDF` values and the `secret-sauce-…` labels used to authenticate data) are part of how existing journals are read. Changing them can make journals created earlier **impossible to open**. Back up first, and add a migration and tests.
+The settings in `lib/vault.js` and `lib/secretkey.js` (the cipher, the key record format and the `secret-sauce-…` labels used to authenticate data) are part of how existing journals are read. You may raise `KDF.N` within `MIN_N` and `MAX_N`, because each journal records the settings it was saved with. Changing them can make journals created earlier **impossible to open**. Back up first, and add a migration and tests.
 
 ## Icon
 

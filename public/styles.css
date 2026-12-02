@@ -52,9 +52,6 @@ button { cursor: pointer; }
 }
 .brand { display: flex; align-items: center; gap: 12px; color: var(--ink); text-decoration: none; font-weight: 700; letter-spacing: -.02em; white-space: nowrap; }
 .brand-mark { display: block; width: 48px; height: 48px; margin: -4px 0; }
-.theme-control { margin: 0; }
-.theme-select { min-height: 42px; border: 1px solid var(--line); border-radius: 9px; padding: 0 8px; background: var(--field); color: var(--ink); font: inherit; font-size: 12px; }
-.theme-select:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); outline: none; }
 .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .active-journal-name { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 13px; font-weight: 500; padding-left: 12px; border-left: 1px solid var(--line); }
 .header-actions { margin-left: auto; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; }
@@ -96,7 +93,7 @@ input[type="password"], input[type="text"], input[type="date"], input[type="time
   display: block; width: 100%; border: 1px solid var(--line); border-radius: 9px; padding: 11px 12px; color: var(--ink); background: var(--field); outline: none;
 }
 input:focus, select:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--focus); }
-input[type="checkbox"] { accent-color: var(--green); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--green); }
 textarea { resize: vertical; line-height: 1.6; min-height: 160px; }
 .optional { color: var(--muted); font-weight: 400; font-size: 11px; }
 .button { border-radius: 9px; border: 1px solid transparent; padding: 10px 16px; font-weight: 650; font-size: 13px; min-height: 42px; }
@@ -170,6 +167,40 @@ fieldset > legend { margin-top: 0; }
 .passphrase-form h2 { font-family: Georgia, serif; font-size: 28px; font-weight: 400; margin: 0; }
 .passphrase-form > .muted, .passphrase-form > p { line-height: 1.5; }
 
+.quick-save-hint { margin: 12px 0 0; }
+.preferences { margin-top: 18px; padding-bottom: 6px; }
+.preferences h3, .journal-settings-heading { font-family: Georgia, serif; font-weight: 400; font-size: 19px; margin: 0 0 4px; }
+.preferences label { margin-top: 14px; }
+.journal-settings-heading { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+.suggest-button { margin-top: 10px; }
+.suggestion { margin-top: 10px; padding: 14px; border: 1px solid var(--line-strong); border-radius: 9px; background: var(--field); }
+.suggestion output { display: block; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 15px; font-weight: 650; overflow-wrap: anywhere; user-select: all; }
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 20px clamp(20px, 4vw, 64px) 0; padding: 12px 18px; border: 1px solid var(--danger-line); border-radius: 12px; background: var(--danger-soft); color: var(--ink); font-size: 13px; }
+.notice p { margin: 0; line-height: 1.55; }
+.secret-key-section { margin-top: 30px; padding-top: 22px; border-top: 1px solid var(--line); }
+.secret-key-section h3 { margin-top: 0; }
+.secret-key-section .form-actions { flex-wrap: wrap; margin-top: 10px; }
+.import-shell { max-width: 900px; margin: 0 auto; padding: clamp(28px, 5vh, 56px) clamp(16px, 4vw, 40px) 64px; }
+.import-shell h1 { font-family: Georgia, "Times New Roman", serif; font-weight: 400; letter-spacing: -.035em; font-size: clamp(32px, 5vw, 48px); margin: 8px 0 12px; outline: none; }
+.import-journals { display: grid; gap: 18px; margin: 24px 0; }
+.import-journal { padding: clamp(18px, 3vw, 28px); }
+.import-journal h2, .import-journal h3 { font-family: Georgia, serif; font-weight: 400; margin: 0 0 8px; overflow-wrap: anywhere; }
+.import-journal h3 { margin-top: 24px; font-size: 20px; }
+.import-journal details { margin: 8px 0; font-size: 13px; }
+.import-journal summary { cursor: pointer; font-weight: 650; }
+.import-journal li { margin: 4px 0; overflow-wrap: anywhere; }
+.clash-bulk, .import-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.import-actions { margin-top: 20px; align-items: center; }
+.import-actions .danger { margin-left: auto; }
+.clash { margin-top: 22px; padding-top: 14px; border-top: 1px solid var(--line); min-width: 0; }
+.clash-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.clash-version { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--field); min-width: 0; }
+.clash-version h4 { margin: 0; font-size: 13px; }
+.clash-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.6; max-height: 260px; overflow: auto; }
+.clash-options { display: flex; flex-wrap: wrap; gap: 4px 22px; }
+.backup-help { max-width: 720px; margin-top: 18px; font-size: 13px; line-height: 1.6; }
+.backup-help summary { cursor: pointer; font-weight: 650; color: var(--green-text); }
+.backup-help li { margin: 6px 0; }
 .welcome-shell { min-height: calc(100vh - 76px); display: grid; place-items: center; padding: 40px 20px; }
 .welcome-card { width: min(560px, 100%); padding: clamp(24px, 5vw, 48px); }
 .welcome-card > .eyebrow { margin: 0 0 20px; }
@@ -195,6 +226,8 @@ fieldset > legend { margin-top: 0; }
   .editor-panel { grid-column: 2; }
 }
 @media (max-width: 720px) {
+  .clash-columns { grid-template-columns: 1fr; }
+  .import-actions .danger { margin-left: 0; }
   .auth-shell { grid-template-columns: 1fr; padding-top: 40px; gap: 30px; align-items: start; }
   .auth-intro h1 { font-size: 44px; }
   .chooser-shell { padding-top: 32px; }
@@ -212,10 +245,15 @@ fieldset > legend { margin-top: 0; }
   .auto-lock-countdown { font-size: 10px; padding: 4px 7px; }
   .header-actions { gap: 4px; }
   .header-actions .button { padding-inline: 8px; }
-  .theme-select { max-width: 126px; }
   .brand-mark { width: 42px; height: 42px; }
   .topbar { padding-inline: 18px; flex-wrap: wrap; row-gap: 10px; }
-  .theme-control { margin-left: auto; }
-  .header-actions { order: 1; width: 100%; }
   .passphrase-form { padding: 24px; }
 }
+
+.info-row { display: flex; align-items: center; gap: 8px; }
+.info-row .check-row { margin: 0; }
+.info-button { flex: none; width: 22px; height: 22px; padding: 0; border-radius: 50%; border: 1.5px solid var(--green); background: transparent; color: var(--green-text); font: italic 700 13px/1 Georgia, serif; cursor: pointer; }
+.info-button:hover, .info-button[aria-expanded="true"] { background: var(--green-soft); }
+.info-button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.info-panel { margin: 8px 0 12px; padding: 4px 14px; border: 1px solid var(--line); border-left: 4px solid var(--green); border-radius: 8px; background: var(--green-soft); font-size: 13px; line-height: 1.55; }
+.info-panel p { margin: 8px 0; }

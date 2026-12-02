@@ -3,11 +3,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { JournalManager } from '../lib/journals.js';
 import { createJournalServer } from '../lib/server.js';
+import { FileKeyStore } from '../lib/keystore.js';
 
 export async function startTestApp(t, options = {}) {
   const directory = mkdtempSync(join(tmpdir(), 'secret-sauce-'));
+  const keyDirectory = mkdtempSync(join(tmpdir(), 'secret-sauce-keys-'));
+  const keyStore = new FileKeyStore(keyDirectory);
   const manager = new JournalManager(directory, options.manager);
   const server = createJournalServer(manager, {
+    keyStore,
     idleTimeoutMs: options.idleTimeoutMs,
     minuteMs: options.minuteMs,
   });
@@ -28,6 +32,7 @@ export async function startTestApp(t, options = {}) {
   t.after(async () => {
     await stop();
     rmSync(directory, { recursive: true, force: true });
+    rmSync(keyDirectory, { recursive: true, force: true });
   });
 
   async function request(path, {
@@ -80,6 +85,8 @@ export async function startTestApp(t, options = {}) {
     createJournal,
     directory,
     journalPath,
+    keyDirectory,
+    keyStore,
     manager,
     request,
     server,

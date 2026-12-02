@@ -110,9 +110,9 @@ The script:
 
 ```sh
 xcrun stapler validate \
-  "dist/Secret-Sauce-1.0.0-universal-signed.dmg"
+  "dist/Secret-Sauce-<version>-universal-signed.dmg"
 spctl --assess --type open --context context:primary-signature -v \
-  "dist/Secret-Sauce-1.0.0-universal-signed.dmg"
+  "dist/Secret-Sauce-<version>-universal-signed.dmg"
 ```
 
 Expected result includes:

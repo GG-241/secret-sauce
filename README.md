@@ -184,9 +184,11 @@ The app only answers addresses written as `127.0.0.1` or `localhost` with the po
 - **Settings** renames the journal, changes its auto-lock interval, changes its failed-passphrase policy, or changes the passphrase.
 - **Lock** immediately discards the in-memory key.
 - Typing, scrolling, tapping and navigation count as activity for auto-lock.
+- **Quick save**, chosen in Settings, sets how to save from the keyboard: **⌘ + Enter** (Ctrl + Enter on Windows and Linux; the default), plain **Enter** (Shift + Enter adds a new line), or **Off**. The choice is kept on this computer. Enter in a one-line field, such as the location, saves only when plain Enter is chosen.
 - Drag entries onto the labeled **Drop here** zones, or use the **↑ / ↓** buttons, to reorder a day.
 - **Delete journal** in Settings requires the exact journal name and passphrase.
-- The theme menu in the header chooses **System**, **Light** or **Dark**. System follows your device. The choice is stored on this device in a cookie that holds only the theme name.
+- **Secret key** (optional, per journal): a second key you save in a recovery kit, so a copied journal or backup cannot realistically be guessed. Turn it on when creating a journal or in Settings. This computer remembers it; another computer or a backup needs the kit. See [secret keys](docs/BACKUP-AND-RESTORE.md#secret-keys).
+- **Settings**, always in the header, holds the choices for this computer: the theme (**System**, **Light** or **Dark**; System follows your device) and quick save. They are stored in cookies that hold only those choices. While a journal is open, Settings also shows that journal's own options.
 
 ---
 
@@ -260,14 +262,9 @@ The restore script checks the SHA-256 checksum, rejects unsafe paths, and refuse
 
 ### Move journals to another computer
 
-1. Stop the app.
-2. Run `./backup.sh /path/to/external/drive`.
-3. Copy `backup.tar.gz` and its `.sha256` file to the new computer.
-4. Install Secret Sauce there.
-5. Stop the new app and run `./restore.sh /path/to/backup.tar.gz`.
-6. Start the app and unlock with the original passphrase.
+See **[Backing up, restoring and moving journals](docs/BACKUP-AND-RESTORE.md)** for step-by-step instructions, including merging newer entries in the Mac app and what to do with a secret key.
 
-The backup does not contain passphrases. Without them, the restored entries cannot be opened.
+The browser version's `./restore.sh` replaces the data on that computer; it does not merge. Backups never contain passphrases or secret keys.
 
 ---
 
@@ -340,6 +337,8 @@ You must type `DELETE` to confirm. This is permanent and irreversible.
 
 Existing `backups/` directories are intentionally preserved. Delete them separately if you are certain you no longer need them.
 
+Remembered secret keys in `~/.secret-sauce/keys` are also preserved, so that backups can still be opened.
+
 To remove the application itself after uninstalling dependencies, move the entire folder to the Trash.
 
 ---
@@ -371,7 +370,11 @@ The `backup.sh` and `restore.sh` scripts operate on the repository's `data/` dir
 JOURNAL_DATA_DIR="$HOME/Library/Application Support/Secret Sauce/data" ./backup.sh
 ```
 
-Every entry payload, including its date, time, text, emotions, location and ordering position, is encrypted with **AES-256-GCM**. Each journal also has a random 256-bit data key. Your passphrase derives a separate wrapping key with **scrypt** and a random salt, and that key encrypts the data key.
+Every entry payload, including its date, time, text, emotions, location and ordering position, is encrypted with **AES-256-GCM**. Each journal also has a random 256-bit data key. Your passphrase derives a separate wrapping key with **scrypt** (N=2^17, r=8, p=1) and a random salt, and that key encrypts the data key. Changing the passphrase also replaces the data key and re-encrypts every entry. Backups made earlier still open with the passphrase they were made with.
+
+Journals from version 1.0 are upgraded the next time you unlock them. **Export a backup first, and replace every older copy of the app:** an older version reports a wrong passphrase for an upgraded journal and counts the attempt, which can trigger self-destruct.
+
+The app warns about easily guessed passphrases but lets you continue. **Suggest a passphrase** offers six random words from the [EFF word list](lib/eff_large_wordlist.NOTICE.txt). Anyone with a copy of your journal can try guesses on their own computer, where lockout does not apply, so a long, unique passphrase matters.
 
 Passphrases are never stored.
 
@@ -381,7 +384,9 @@ Only one journal can be unlocked at a time. Unlocking or switching closes the pr
 
 ## Important limits
 
-- **No passphrase recovery.** If you forget a passphrase, its entries cannot be recovered.
+- **No passphrase recovery.** If you forget a passphrase, its entries cannot be recovered. The same applies if you lose a journal's secret key everywhere.
+- **Copies can be guessed.** Without a secret key, anyone holding a copy of a journal can try passphrases on their own computer.
+- **A secret key does not protect a compromised computer.** Software running as you, or someone using your account, can reach a remembered key.
 - **Journal deletion is not forensic erasure.** Backups and filesystem snapshots may retain copies.
 - **Self-destruct can cause irreversible loss.** Anyone with access to the device can trigger it by entering wrong passphrases if that policy is enabled.
 - **Attempt counters can be tampered with.** They are a local safety control, not a security boundary.
@@ -395,6 +400,12 @@ Use a custom data location:
 
 ```sh
 JOURNAL_DATA_DIR="$HOME/Documents/journal-data" ./start.sh
+```
+
+Use another folder for remembered secret keys (it must be outside the data folder):
+
+```sh
+JOURNAL_KEY_DIR="$HOME/.my-journal-keys" ./start.sh
 ```
 
 Use a fixed port:
@@ -430,6 +441,7 @@ Install a project-local Node runtime even if system Node is available:
 | `Another Secret Sauce process is using ...` | Stop the other app Terminal with Control + C |
 | `Permission denied` while installing or uninstalling | Read the **About sudo** section; fix ownership once, then rerun without sudo |
 | Forgot a journal passphrase | Cannot be recovered; this is intentional |
+| This journal also needs its secret key | Type the key from your recovery kit; see [backup and restore](docs/BACKUP-AND-RESTORE.md) |
 | Journal shows a temporary lockout | Wait for the countdown shown on screen |
 | Need to start over | Delete one journal in Settings, or use **Reset app…** to erase all of them. Back up first |
 
@@ -461,6 +473,7 @@ npm test
 | `scripts/notarize-macos.sh` | Signs, notarizes and staples the universal DMG |
 | `docs/MACOS-APP.md` | macOS packaging and signing instructions |
 | `docs/CUSTOMIZING.md` | How to change the app and publish your own build |
+| `docs/BACKUP-AND-RESTORE.md` | Backups, new computers, merging and secret keys |
 | `LICENSE.md`, `COMMERCIAL.md` | Licence terms and how to ask for commercial permission |
 | `test/` | Automated tests |
 | `data/` | Development journals, created at runtime and git-ignored |

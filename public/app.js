@@ -1,3 +1,9 @@
+import { setUpImport, showImportIfActive } from './import.js';
+import {
+  DEFAULT_MODE, cookieFor, decideKey, describeShortcut, readMode,
+} from './quicksave.js';
+import { assessPassphrase } from './strength.js';
+
 const $ = (selector) => document.querySelector(selector);
 const standardEmotions = [...document.querySelectorAll('#emotion-options input')].map((input) => input.value);
 const state = {
@@ -15,6 +21,7 @@ const state = {
   autoLockLocking: false,
   welcomeStep: 1,
   welcomeSkipped: false,
+  weakReasons: [],
 };
 const RESET_CONFIRMATION = 'DELETE ALL JOURNALS';
 let toastTimer;
@@ -114,7 +121,6 @@ function setLockedHeader() {
   $('#lock-status').lastChild.textContent = ' Locked';
   $('#active-journal-name').classList.add('hidden');
   $('#switch-journal-button').classList.add('hidden');
-  $('#settings-button').classList.add('hidden');
   $('#lock-button').classList.add('hidden');
 }
 
@@ -124,7 +130,6 @@ function setUnlockedHeader(journal) {
   $('#active-journal-name').textContent = journal.name;
   $('#active-journal-name').classList.remove('hidden');
   $('#switch-journal-button').classList.remove('hidden');
-  $('#settings-button').classList.remove('hidden');
   $('#lock-button').classList.remove('hidden');
   $('#auto-lock-countdown').classList.remove('hidden');
 }
@@ -147,10 +152,62 @@ async function api(path, { redirect = true, ...options } = {}) {
     && path !== '/api/lock'
     && path !== '/api/bootstrap'
     && path !== '/api/journals'
+    && path !== '/api/passphrase-suggestion'
+    && path !== '/api/secret-key/prepare'
     && !isUnlock) {
     touchAutoLock();
   }
   return body;
+}
+
+function hidePassphraseNotice() {
+  state.weakReasons = [];
+  $('#weak-passphrase-notice').classList.add('hidden');
+}
+
+// Checks a passphrase the person just used, to advise them once the journal is open.
+function rememberStrength(passphrase) {
+  state.weakReasons = assessPassphrase(passphrase).reasons;
+}
+
+function showPassphraseNotice() {
+  $('#weak-passphrase-reasons').textContent = state.weakReasons.join(' ');
+  $('#weak-passphrase-notice').classList.toggle('hidden', state.weakReasons.length === 0);
+}
+
+// Live advice and the word generator under a "new passphrase" field. Never blocks.
+function setUpPassphraseHelp(prefix, inputSelector, dialogSelector) {
+  const input = $(inputSelector);
+  const warning = $(`#${prefix}-passphrase-warning`);
+  const box = $(`#${prefix}-suggestion`);
+  const output = $(`#${prefix}-suggestion-text`);
+  const advise = () => {
+    const { weak, reasons } = assessPassphrase(input.value);
+    const show = weak && input.value.length >= 12;
+    warning.textContent = show ? `Easy to guess. ${reasons.join(' ')} You can still use it.` : '';
+    warning.classList.toggle('hidden', !show);
+  };
+  const clear = () => {
+    output.textContent = '';
+    box.classList.add('hidden');
+    warning.classList.add('hidden');
+  };
+  input.addEventListener('input', advise);
+  $(dialogSelector).addEventListener('close', clear);
+  $(`#${prefix}-suggest`).addEventListener('click', async () => {
+    try {
+      const { passphrase } = await api('/api/passphrase-suggestion', { redirect: false });
+      output.textContent = passphrase;
+      box.classList.remove('hidden');
+    } catch (error) {
+      toast(error.message);
+    }
+  });
+  $(`#${prefix}-suggestion-use`).addEventListener('click', () => {
+    input.value = output.textContent;
+    advise();
+    input.closest('form').querySelector(`${inputSelector} ~ input[type="password"]`)?.focus();
+  });
 }
 
 function closeOpenDialogs() {
@@ -163,9 +220,11 @@ async function showChooser() {
   state.entries = [];
   state.editingId = null;
   setLockedHeader();
+  hidePassphraseNotice();
   closeOpenDialogs();
   $('#auth-view').classList.add('hidden');
   $('#journal-view').classList.add('hidden');
+  $('#import-view').classList.add('hidden');
   const loaded = await loadJournals();
   // A failed load also leaves the list empty, so it must not look like a first launch.
   if (loaded && !state.journals.length && !state.welcomeSkipped) {
@@ -231,6 +290,7 @@ function renderJournals() {
 
 function showUnlock(journal) {
   stopLockoutTimer();
+  hidePassphraseNotice();
   state.selectedJournal = journal;
   setLockedHeader();
   $('#welcome-view').classList.add('hidden');
@@ -240,6 +300,7 @@ function showUnlock(journal) {
   $('#auth-title').textContent = `Unlock ${journal.name}`;
   $('#auth-description').textContent = `Enter the passphrase for “${journal.name}”. It is never stored or recoverable.`;
   $('#auth-form').reset();
+  $('#auth-secret-key-block').classList.add('hidden');
   $('#auth-error').textContent = '';
   $('#auth-submit').disabled = false;
   $('#passphrase').focus();
@@ -278,6 +339,7 @@ async function enterJournal(journal) {
   $('#chooser-view').classList.add('hidden');
   $('#auth-view').classList.add('hidden');
   $('#journal-view').classList.remove('hidden');
+  showPassphraseNotice();
   setUnlockedHeader(journal);
   startAutoLockTimer();
   resetEditor();
@@ -517,6 +579,7 @@ async function lockJournal(target) {
   state.entries = [];
   closeOpenDialogs();
   setLockedHeader();
+  hidePassphraseNotice();
   if (target === 'chooser') {
     await showChooser();
   } else if (selected) {
@@ -534,9 +597,13 @@ $('#auth-form').addEventListener('submit', async (event) => {
   try {
     const { journal } = await api(`/api/journals/${state.selectedJournal.id}/unlock`, {
       method: 'POST',
-      body: JSON.stringify({ passphrase: $('#passphrase').value }),
+      body: JSON.stringify({
+        passphrase: $('#passphrase').value,
+        secretKey: $('#auth-secret-key').value.trim() || undefined,
+      }),
       redirect: false,
     });
+    rememberStrength($('#passphrase').value);
     await enterJournal(journal);
   } catch (error) {
     if (error.status === 410) {
@@ -554,6 +621,10 @@ $('#auth-form').addEventListener('submit', async (event) => {
         : `${error.message} ${remaining} attempt${remaining === 1 ? '' : 's'} remaining before lockout.`;
       $('#auth-submit').disabled = false;
     } else {
+      if (error.body?.code?.startsWith('secret-key-')) {
+        $('#auth-secret-key-block').classList.remove('hidden');
+        $('#auth-secret-key').focus();
+      }
       $('#auth-error').textContent = error.message;
       $('#auth-submit').disabled = false;
     }
@@ -588,6 +659,35 @@ $('#entry-form').addEventListener('submit', async (event) => {
   }
 });
 
+// Quick save: the shortcut is one choice per device, kept in a cookie like the theme.
+const onMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+let quickSaveMode = readMode(document.cookie) ?? DEFAULT_MODE;
+{
+  const select = $('#quick-save-select');
+  const modifier = select.querySelector('option[value="modifier"]');
+  modifier.textContent = describeShortcut('modifier', onMac).label;
+  const show = () => {
+    const { hint } = describeShortcut(quickSaveMode, onMac);
+    select.value = quickSaveMode;
+    $('#quick-save-description').textContent = hint;
+    $('#quick-save-hint').textContent = `${hint} Change this in Settings.`;
+  };
+  show();
+  // Writing the cookie again on each visit renews its expiry date.
+  if (readMode(document.cookie)) document.cookie = cookieFor(quickSaveMode);
+  select.addEventListener('change', () => {
+    quickSaveMode = readMode(cookieFor(select.value)) ?? DEFAULT_MODE;
+    document.cookie = cookieFor(quickSaveMode);
+    show();
+  });
+}
+$('#entry-form').addEventListener('keydown', (event) => {
+  const action = decideKey(event, event.target.tagName, quickSaveMode);
+  if (action === 'native') return;
+  event.preventDefault();
+  if (action === 'save' && !$('#save-button').disabled) $('#entry-form').requestSubmit();
+});
+
 $('#today-button').addEventListener('click', () => selectDate(localDate()));
 $('#entry-date-picker').addEventListener('change', (event) => {
   if (event.target.value) selectDate(event.target.value);
@@ -607,6 +707,9 @@ function openCreateDialog() {
   $('#new-journal-name').focus();
 }
 $('#new-journal-button').addEventListener('click', openCreateDialog);
+setUpPassphraseHelp('create', '#new-journal-passphrase', '#create-journal-dialog');
+setUpPassphraseHelp('change', '#new-passphrase', '#passphrase-dialog');
+$('#weak-passphrase-dismiss').addEventListener('click', hidePassphraseNotice);
 $('#welcome-create').addEventListener('click', openCreateDialog);
 $('#welcome-next').addEventListener('click', () => showWelcome(state.welcomeStep + 1));
 $('#welcome-back').addEventListener('click', () => showWelcome(state.welcomeStep - 1));
@@ -679,29 +782,43 @@ $('#create-journal-cancel').addEventListener('click', () => $('#create-journal-d
 $('#new-failure-action').addEventListener('change', () => {
   updatePolicyWarning($('#new-failure-action'), $('#new-policy-warning'));
 });
+async function createJournal(extra = {}) {
+  const passphrase = $('#new-journal-passphrase').value;
+  const { journal } = await api('/api/journals', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: $('#new-journal-name').value,
+      passphrase,
+      autoLockMinutes: Number($('#new-auto-lock').value),
+      maxFailures: Number($('#new-max-failures').value),
+      failureAction: $('#new-failure-action').value,
+      ...extra,
+    }),
+  });
+  closeOpenDialogs();
+  rememberStrength(passphrase);
+  await enterJournal(journal);
+  toast('Journal created');
+}
+
 $('#create-journal-form').addEventListener('submit', async (event) => {
   event.preventDefault();
-  const passphrase = $('#new-journal-passphrase').value;
   $('#create-journal-error').textContent = '';
-  if (passphrase !== $('#confirm-new-journal-passphrase').value) {
+  if ($('#new-journal-passphrase').value !== $('#confirm-new-journal-passphrase').value) {
     $('#create-journal-error').textContent = 'The passphrases do not match.';
     return;
   }
   $('#create-journal-submit').disabled = true;
   try {
-    const { journal } = await api('/api/journals', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: $('#new-journal-name').value,
-        passphrase,
-        autoLockMinutes: Number($('#new-auto-lock').value),
-        maxFailures: Number($('#new-max-failures').value),
-        failureAction: $('#new-failure-action').value,
-      }),
-    });
-    $('#create-journal-dialog').close();
-    await enterJournal(journal);
-    toast('Journal created');
+    if ($('#new-secret-key').checked) {
+      await openSecretKeyDialog({
+        journalName: $('#new-journal-name').value.trim(),
+        askPassphrase: false,
+        onConfirm: createJournal,
+      });
+    } else {
+      await createJournal();
+    }
   } catch (error) {
     $('#create-journal-error').textContent = error.message;
   } finally {
@@ -709,18 +826,192 @@ $('#create-journal-form').addEventListener('submit', async (event) => {
   }
 });
 
-$('#settings-button').addEventListener('click', () => {
+// The secret key is shown once. Nothing changes until it is saved and typed back.
+let secretKeySetup = null;
+
+async function openSecretKeyDialog({ journalName, askPassphrase, onConfirm }) {
+  const { ticket, code } = await api('/api/secret-key/prepare', { method: 'POST' });
+  secretKeySetup = { ticket, code, journalName, onConfirm, saved: false };
+  $('#secret-key-form').reset();
+  $('#secret-key-code').textContent = code;
+  $('#secret-key-error').textContent = '';
+  $('#secret-key-submit').disabled = true;
+  $('#secret-key-passphrase-block').classList.toggle('hidden', !askPassphrase);
+  $('#secret-key-passphrase').required = askPassphrase;
+  $('#secret-key-dialog').showModal();
+  $('#secret-key-dialog').scrollTop = 0;
+  $('#secret-key-save').focus();
+}
+
+function recoveryKit({ journalName, code }) {
+  return [
+    'Secret Sauce recovery kit',
+    '',
+    `Journal: ${journalName}`,
+    `Created: ${localDate()}`,
+    `Secret key: ${code}`,
+    '',
+    'You need BOTH this key and your passphrase to open this journal on another',
+    'computer or from a backup. The key is not inside your backups. Neither the key',
+    'nor the passphrase can be recovered.',
+    '',
+    'Keep this somewhere safe and apart from your backups: print it, or store it in',
+    'a password manager. Do not write your passphrase on the same sheet.',
+    '',
+    'On a new computer: install Secret Sauce, import your backup, unlock the journal',
+    'with your passphrase, and enter this key when asked.',
+    '',
+  ].join('\n');
+}
+
+function updateSecretKeySubmit() {
+  $('#secret-key-submit').disabled = !(secretKeySetup?.saved
+    && $('#secret-key-confirm').value.trim().length >= 4);
+}
+
+$('#secret-key-save').addEventListener('click', () => {
+  if (!secretKeySetup) return;
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([recoveryKit(secretKeySetup)], { type: 'text/plain' }));
+  const safeName = secretKeySetup.journalName.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 40) || 'journal';
+  link.download = `secret-sauce-recovery-kit-${safeName}.txt`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  secretKeySetup.saved = true;
+  updateSecretKeySubmit();
+});
+$('#secret-key-confirm').addEventListener('input', updateSecretKeySubmit);
+$('#secret-key-cancel').addEventListener('click', () => $('#secret-key-dialog').close());
+$('#secret-key-dialog').addEventListener('close', () => {
+  secretKeySetup = null;
+  $('#secret-key-code').textContent = '';
+  $('#secret-key-form').reset();
+});
+$('#secret-key-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const setup = secretKeySetup;
+  if (!setup?.saved) return;
+  $('#secret-key-error').textContent = '';
+  $('#secret-key-submit').disabled = true;
+  try {
+    await setup.onConfirm({
+      secretKeyTicket: setup.ticket,
+      secretKeyConfirmation: $('#secret-key-confirm').value,
+    });
+  } catch (error) {
+    $('#secret-key-error').textContent = error.message;
+    updateSecretKeySubmit();
+  }
+});
+
+function showSecretKeyStatus({ enabled, remembered }) {
+  const forget = $('#secret-key-forget');
+  forget.textContent = 'Forget on this computer';
+  delete forget.dataset.confirming;
+  $('#secret-key-add').classList.toggle('hidden', enabled);
+  $('#secret-key-off').classList.toggle('hidden', !enabled);
+  forget.classList.toggle('hidden', !(enabled && remembered));
+  $('#secret-key-status').textContent = !enabled
+    ? 'Off. This journal opens with its passphrase alone.'
+    : remembered
+      ? 'On. This computer remembers the key. Another computer or a backup needs your recovery kit.'
+      : 'On. This computer does not remember the key: you will need your recovery kit at the next unlock.';
+}
+
+async function refreshSecretKeyStatus() {
+  $('#secret-key-status').textContent = '';
+  for (const id of ['#secret-key-add', '#secret-key-off', '#secret-key-forget']) $(id).classList.add('hidden');
+  try {
+    showSecretKeyStatus(await api('/api/secret-key'));
+  } catch (error) {
+    $('#secret-key-status').textContent = error.message;
+  }
+}
+
+$('#secret-key-add').addEventListener('click', async () => {
   if (!state.journal) return;
-  $('#settings-form').reset();
-  $('#settings-name').value = state.journal.name;
-  $('#settings-auto-lock').value = String(state.journal.autoLockMinutes);
-  $('#settings-max-failures').value = String(state.journal.policy.maxFailures);
-  $('#settings-failure-action').value = state.journal.policy.action;
-  updatePolicyWarning($('#settings-failure-action'), $('#settings-policy-warning'));
-  $('#settings-error').textContent = '';
+  $('#settings-dialog').close();
+  try {
+    await openSecretKeyDialog({
+      journalName: state.journal.name,
+      askPassphrase: true,
+      onConfirm: async (fields) => {
+        const passphrase = $('#secret-key-passphrase').value;
+        const status = await api('/api/secret-key/enable', {
+          method: 'POST', body: JSON.stringify({ passphrase, ...fields }),
+        });
+        $('#secret-key-dialog').close();
+        toast(status.remembered
+          ? 'Secret key turned on'
+          : 'Secret key on, but this computer could not remember it');
+      },
+    });
+  } catch (error) {
+    toast(error.message);
+  }
+});
+$('#secret-key-off').addEventListener('click', () => {
+  $('#settings-dialog').close();
+  $('#secret-key-off-form').reset();
+  $('#secret-key-off-error').textContent = '';
+  $('#secret-key-off-dialog').showModal();
+  $('#secret-key-off-passphrase').focus();
+});
+$('#secret-key-off-cancel').addEventListener('click', () => $('#secret-key-off-dialog').close());
+$('#secret-key-off-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  $('#secret-key-off-error').textContent = '';
+  $('#secret-key-off-submit').disabled = true;
+  try {
+    await api('/api/secret-key/disable', {
+      method: 'POST',
+      body: JSON.stringify({ passphrase: $('#secret-key-off-passphrase').value }),
+    });
+    $('#secret-key-off-dialog').close();
+    $('#secret-key-off-form').reset();
+    toast('Secret key turned off');
+  } catch (error) {
+    $('#secret-key-off-error').textContent = error.message;
+  } finally {
+    $('#secret-key-off-submit').disabled = false;
+  }
+});
+// Forgetting can lock someone out, so it takes a second click.
+$('#secret-key-forget').addEventListener('click', async () => {
+  const button = $('#secret-key-forget');
+  if (!button.dataset.confirming) {
+    button.dataset.confirming = 'yes';
+    button.textContent = 'I have my recovery kit: forget it';
+    return;
+  }
+  try {
+    showSecretKeyStatus(await api('/api/secret-key/forget', { method: 'POST' }));
+  } catch (error) {
+    $('#secret-key-status').textContent = error.message;
+  }
+});
+
+// Settings is always reachable. Preferences belong to this computer; the journal's
+// own settings appear only while a journal is open.
+$('#settings-button').addEventListener('click', () => {
+  const open = Boolean(state.journal);
+  $('#journal-settings-sections').classList.toggle('hidden', !open);
+  $('#settings-locked-actions').classList.toggle('hidden', open);
+  if (open) {
+    $('#settings-form').reset();
+    $('#settings-name').value = state.journal.name;
+    $('#settings-auto-lock').value = String(state.journal.autoLockMinutes);
+    $('#settings-max-failures').value = String(state.journal.policy.maxFailures);
+    $('#settings-failure-action').value = state.journal.policy.action;
+    updatePolicyWarning($('#settings-failure-action'), $('#settings-policy-warning'));
+    $('#settings-error').textContent = '';
+    refreshSecretKeyStatus();
+  }
   $('#settings-dialog').showModal();
+  $('#settings-dialog').scrollTop = 0;
 });
 $('#settings-close').addEventListener('click', () => $('#settings-dialog').close());
+$('#settings-done').addEventListener('click', () => $('#settings-dialog').close());
 $('#settings-lock-now').addEventListener('click', () => {
   $('#settings-dialog').close();
   lockJournal('unlock');
@@ -778,6 +1069,8 @@ $('#passphrase-form').addEventListener('submit', async (event) => {
     });
     $('#passphrase-dialog').close();
     $('#passphrase-form').reset();
+    rememberStrength(newPassphrase);
+    showPassphraseNotice();
     toast('Passphrase changed');
   } catch (error) {
     $('#passphrase-error').textContent = error.message;
@@ -838,7 +1131,8 @@ if (window.secretSauceDesktop) {
 
   const importBackup = async () => {
     try {
-      await window.secretSauceDesktop.importBackup();
+      const result = await window.secretSauceDesktop.importBackup();
+      if (result?.started) await showImportIfActive();
     } catch (error) {
       toast(error.message);
     }
@@ -857,8 +1151,25 @@ window.addEventListener('pagehide', () => {
   if (state.journal) navigator.sendBeacon('/api/lock');
 });
 
+setUpImport({
+  api,
+  showChooser,
+  hideOtherViews() {
+    stopLockoutTimer();
+    state.journal = null;
+    state.entries = [];
+    setLockedHeader();
+    hidePassphraseNotice();
+    closeOpenDialogs();
+    for (const id of ['#welcome-view', '#chooser-view', '#auth-view', '#journal-view']) {
+      $(id).classList.add('hidden');
+    }
+  },
+});
+
 (async () => {
   try {
+    if (await showImportIfActive()) return;
     const { journal } = await api('/api/bootstrap');
     if (journal) await enterJournal(journal);
     else await showChooser();
@@ -867,3 +1178,12 @@ window.addEventListener('pagehide', () => {
     toast(error.message);
   }
 })();
+
+document.addEventListener('click', (event) => {
+  const button = event.target.closest?.('.info-button');
+  if (!button) return;
+  const panel = document.getElementById(button.getAttribute('aria-controls'));
+  if (!panel) return;
+  const open = panel.classList.toggle('hidden') === false;
+  button.setAttribute('aria-expanded', String(open));
+});

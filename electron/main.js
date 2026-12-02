@@ -1,10 +1,12 @@
-import { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, session } from 'electron';
-import { mkdirSync } from 'node:fs';
+import { app, BrowserWindow, Menu, dialog, ipcMain, nativeTheme, safeStorage, session } from 'electron';
+import { mkdirSync, readdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { JournalManager } from '../lib/journals.js';
 import { createJournalServer } from '../lib/server.js';
-import { createEncryptedBackup, importEncryptedBackup } from './backup.js';
+import { FileKeyStore } from '../lib/keystore.js';
+import { keychainSealing } from './keys.js';
+import { createEncryptedBackup, extractVerifiedBackup, importEncryptedBackup } from './backup.js';
 import { followSavedTheme, windowBackground } from './theme.js';
 
 const APP_NAME = 'Secret Sauce';
@@ -21,6 +23,9 @@ let server;
 let mainWindow;
 let shutdownStarted = false;
 let shutdownComplete = false;
+let mainOrigin;
+// The backup being reviewed, so that "Replace everything instead" can use it.
+let reviewedArchive = null;
 
 function timestamp() {
   return new Date().toISOString().replace(/[:.]/g, '-').replace('T', '-').slice(0, 19);
@@ -89,14 +94,40 @@ async function exportBackup() {
   }
 }
 
-async function importBackup() {
+async function chooseBackup(title) {
   const open = await showOpen({
-    title: 'Import encrypted journal backup',
+    title,
     properties: ['openFile'],
     filters: [{ name: 'Encrypted backup', extensions: ['gz'] }],
   });
-  if (open.canceled || !open.filePaths[0]) return { canceled: true };
-  const archivePath = open.filePaths[0];
+  return open.canceled ? null : open.filePaths[0] ?? null;
+}
+
+// Verifies and unpacks a backup, then lets the person review it before anything changes.
+async function importBackup() {
+  const archivePath = await chooseBackup('Import a journal backup');
+  if (!archivePath || !server) return { canceled: true };
+  try {
+    const staged = await extractVerifiedBackup({ archivePath, parentDirectory: appDataDirectory });
+    const token = server.beginImport({
+      stagedDirectory: staged.dataPath,
+      cleanup: staged.cleanup,
+      safetyDirectory: preImportDirectory,
+    });
+    await session.defaultSession.cookies.set({
+      url: mainOrigin, name: 'import_session', value: token, httpOnly: true, sameSite: 'strict',
+    });
+    reviewedArchive = archivePath;
+    return { started: true };
+  } catch (error) {
+    await showMessage({ type: 'error', message: 'Import failed', detail: error.message });
+    return { error: error.message };
+  }
+}
+
+async function replaceFromBackup(selected) {
+  const archivePath = selected ?? await chooseBackup('Replace all journals from a backup');
+  if (!archivePath) return { canceled: true };
 
   const confirmation = await showMessage({
     type: 'warning',
@@ -108,6 +139,7 @@ async function importBackup() {
   });
   if (confirmation.response !== 1) return { canceled: true };
 
+  server?.cancelImport?.();
   if (server?.hasActiveJournal?.()) server.lockActiveJournal();
   if (server) {
     await new Promise((resolve) => server.close(resolve));
@@ -171,8 +203,15 @@ function buildMenu() {
           click: () => runMenuAction(exportBackup),
         },
         {
-          label: 'Import Encrypted Backup…',
-          click: () => runMenuAction(importBackup),
+          label: 'Import Backup…',
+          click: () => runMenuAction(async () => {
+            const result = await importBackup();
+            if (result.started) mainWindow?.webContents.reload();
+          }),
+        },
+        {
+          label: 'Replace All Journals from Backup…',
+          click: () => runMenuAction(() => replaceFromBackup()),
         },
         { type: 'separator' },
         { role: 'close' },
@@ -220,8 +259,16 @@ function shutdown() {
 
 async function startServer() {
   const dataDirectory = join(appDataDirectory, 'data');
+  // Unpacked backups left behind by a crash during an earlier import.
+  for (const name of readdirSync(appDataDirectory)) {
+    if (name.startsWith('.import-stage-')) {
+      rmSync(join(appDataDirectory, name), { recursive: true, force: true });
+    }
+  }
   manager = new JournalManager(dataDirectory);
-  server = createJournalServer(manager);
+  // Outside the data folder, so exported backups never contain remembered keys.
+  const keyStore = new FileKeyStore(join(appDataDirectory, 'keys'), keychainSealing(safeStorage));
+  server = createJournalServer(manager, { keyStore });
   await new Promise((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', resolve);
@@ -231,6 +278,7 @@ async function startServer() {
 
 async function createWindow() {
   const origin = await startServer();
+  mainOrigin = origin;
   await followSavedTheme({ cookies: session.defaultSession.cookies, nativeTheme });
   mainWindow = new BrowserWindow({
     width: 1240,
@@ -299,6 +347,7 @@ if (!gotInstanceLock) {
       buildMenu();
       ipcMain.handle('journal:export-backup', exportBackup);
       ipcMain.handle('journal:import-backup', importBackup);
+      ipcMain.handle('journal:replace-from-backup', () => replaceFromBackup(reviewedArchive));
       session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) => {
         callback(false);
       });

@@ -10,6 +10,9 @@ const publicFiles = [
   ['/styles.css', 'styles.css', 'text/css; charset=utf-8'],
   ['/icon.svg', 'icon.svg', 'image/svg+xml'],
   ['/theme.js', 'theme.js', 'text/javascript; charset=utf-8'],
+  ['/strength.js', 'strength.js', 'text/javascript; charset=utf-8'],
+  ['/import.js', 'import.js', 'text/javascript; charset=utf-8'],
+  ['/quicksave.js', 'quicksave.js', 'text/javascript; charset=utf-8'],
 ];
 
 for (const [route, filename, contentType] of publicFiles) {
@@ -26,11 +29,18 @@ for (const [route, filename, contentType] of publicFiles) {
       assert.match(expected, /<script src="\/theme\.js"><\/script>\s*<link rel="stylesheet"/);
       assert.match(expected, /id="theme-select"/);
       assert.match(expected, /id="auto-lock-countdown"/);
+      assert.match(expected, /class="backup-help"/);
       for (const id of [
         'welcome-view', 'welcome-title-1', 'welcome-title-2', 'welcome-title-3',
         'welcome-skip', 'welcome-next', 'welcome-back', 'welcome-create', 'welcome-import',
         'reset-app-button', 'reset-dialog', 'reset-understand', 'reset-continue',
         'reset-confirmation', 'reset-submit', 'reset-export',
+        'new-secret-key', 'auth-secret-key', 'secret-key-dialog', 'secret-key-save',
+        'secret-key-confirm', 'secret-key-off-dialog', 'secret-key-forget',
+        'import-view', 'import-apply', 'import-cancel', 'import-replace',
+        'quick-save-select', 'quick-save-hint', 'quick-save-description',
+        'settings-done', 'journal-settings-sections',
+        'secret-key-info-create', 'secret-key-info-settings',
       ]) assert.match(expected, new RegExp(`id="${id}"`), id);
       assert.match(expected, /id="settings-lock-now"/);
       assert.match(expected, />Lock now<\/button>/);

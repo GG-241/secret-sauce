@@ -15,7 +15,8 @@ It does not automatically read the development journal in this repository. Use t
 The packaged desktop app has native menu commands:
 
 - **File → Export Encrypted Backup…**
-- **File → Import Encrypted Backup…**
+- **File → Import Backup…**
+- **File → Replace All Journals from Backup…**
 
 The journal chooser also shows **Export backup…** and **Import backup…** buttons when running inside the desktop app.
 
@@ -30,26 +31,11 @@ Keep both files together. They contain encrypted databases plus plaintext journa
 
 Exporting while a journal is unlocked asks for confirmation, locks it first, and then writes a consistent backup.
 
-Importing:
+Importing (**File → Import Backup…**) verifies the checksum and archive contents, then shows a review screen. Journals only in the backup are added; journals in both places can be compared and merged. Nothing changes until you press **Import**, and the current data is first copied to `~/Library/Application Support/Secret Sauce/backups/pre-import-<timestamp>`.
 
-1. Opens a file picker for the `.tar.gz`.
-2. Requires the matching `.sha256` file beside it.
-3. Verifies the checksum and archive contents.
-4. Shows a warning that **all journals in the app will be replaced**.
-5. Moves current app data to `~/Library/Application Support/Secret Sauce/backups/pre-import-<timestamp>`.
-6. Installs the backup and restarts the app.
+**File → Replace All Journals from Backup…** (or **Replace everything instead** on the review screen) swaps all journals for the backup's after a warning, keeps the old data in the same safety folder, and restarts the app.
 
-To migrate the existing development journal:
-
-1. Stop the development server with **Control + C**.
-2. Run `./backup.sh` in this repository.
-3. Open the packaged Secret Sauce app.
-4. Choose **File → Import Encrypted Backup…**.
-5. Select the archive in `backups/`. Keep its `.sha256` file beside it.
-6. Confirm replacement and wait for the app to restart.
-7. Unlock with the original journal passphrase.
-
-To transfer to another Mac, export from the first app, copy both files together, install Secret Sauce on the second Mac, and import them.
+Full steps, including secret keys and moving the development journal into the app: [backup and restore](BACKUP-AND-RESTORE.md).
 
 ## Build the app locally
 
@@ -121,7 +107,7 @@ npm run package:mac
 The final artifact is:
 
 ```text
-dist/Secret-Sauce-1.0.0-universal-signed.dmg
+dist/Secret-Sauce-<version>-universal-signed.dmg
 ```
 
 The script:
@@ -140,16 +126,17 @@ The certificate and Apple credentials never enter the repository. The notarizati
 ```sh
 codesign --verify --deep --strict --verbose=2 "dist/mac-universal/Secret Sauce.app"
 spctl --assess --type execute --verbose=2 "dist/mac-universal/Secret Sauce.app"
-xcrun stapler validate "dist/Secret-Sauce-1.0.0-universal-signed.dmg"
+xcrun stapler validate "dist/Secret-Sauce-<version>-universal-signed.dmg"
 spctl --assess --type open --context context:primary-signature -v \
-  "dist/Secret-Sauce-1.0.0-universal-signed.dmg"
+  "dist/Secret-Sauce-<version>-universal-signed.dmg"
 ```
 
 A successful Gatekeeper result says `accepted` and names the Developer ID signer.
 
 ## Data and privacy notes
 
-- The app has a hardened runtime and no remote navigation.
+- The app has a hardened runtime and no remote navigation. Its only extra permission is just-in-time compilation, so it loads no unverified code libraries.
+- Electron's developer entry points (run as Node, `NODE_OPTIONS`, debugger arguments) are switched off, and the app runs only its own verified code archive. `test/hardening.test.js` guards these settings. This does not protect against software that already controls your account in other ways, such as recording your typing.
 - The renderer has Node integration disabled, context isolation enabled, and sandboxing enabled.
 - The local server binds only to `127.0.0.1` on a random port.
 - Journal entries remain encrypted with the existing AES-256-GCM format.

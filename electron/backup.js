@@ -90,7 +90,8 @@ export async function createEncryptedBackup({ dataDirectory, archivePath }) {
   }
 }
 
-export async function importEncryptedBackup({ archivePath, dataDirectory, safetyDirectory }) {
+// Verifies a backup's checksum and paths, then unpacks it into a new folder.
+export async function extractVerifiedBackup({ archivePath, parentDirectory }) {
   if (!existsSync(archivePath)) throw new Error('Backup archive not found.');
   const checksumPath = `${archivePath}.sha256`;
   if (!existsSync(checksumPath)) {
@@ -103,18 +104,31 @@ export async function importEncryptedBackup({ archivePath, dataDirectory, safety
   }
   validateArchive(archivePath);
 
-  mkdirSync(dirname(dataDirectory), { recursive: true, mode: 0o700 });
-  const staging = mkdtempSync(join(dirname(dataDirectory), '.import-stage-'));
+  mkdirSync(parentDirectory, { recursive: true, mode: 0o700 });
+  const staging = mkdtempSync(join(parentDirectory, '.import-stage-'));
+  const cleanup = () => rmSync(staging, { recursive: true, force: true });
   try {
     execFileSync('tar', ['-xzf', archivePath, '-C', staging], {
       env: { ...process.env, COPYFILE_DISABLE: '1', LANG: 'C' },
     });
-    const importedData = join(staging, 'data');
-    if (!existsSync(importedData) || !lstatSync(importedData).isDirectory()) {
+    const dataPath = join(staging, 'data');
+    if (!existsSync(dataPath) || !lstatSync(dataPath).isDirectory()) {
       throw new Error('The backup does not contain a data directory.');
     }
-    rmSync(join(importedData, '.lock'), { force: true });
+    rmSync(join(dataPath, '.lock'), { force: true });
+    return { dataPath, cleanup };
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+}
 
+// Replaces all app data with a backup, keeping the old data in a safety folder.
+export async function importEncryptedBackup({ archivePath, dataDirectory, safetyDirectory }) {
+  const staged = await extractVerifiedBackup({
+    archivePath, parentDirectory: dirname(dataDirectory),
+  });
+  try {
     mkdirSync(safetyDirectory, { recursive: true, mode: 0o700 });
     let safetyPath = null;
     if (existsSync(dataDirectory)) {
@@ -123,7 +137,7 @@ export async function importEncryptedBackup({ archivePath, dataDirectory, safety
       renameSync(dataDirectory, safetyPath);
     }
     try {
-      renameSync(importedData, dataDirectory);
+      renameSync(staged.dataPath, dataDirectory);
       chmodSync(dataDirectory, 0o700);
     } catch (error) {
       if (safetyPath) renameSync(safetyPath, dataDirectory);
@@ -131,6 +145,6 @@ export async function importEncryptedBackup({ archivePath, dataDirectory, safety
     }
     return { safetyPath };
   } finally {
-    rmSync(staging, { recursive: true, force: true });
+    staged.cleanup();
   }
 }
