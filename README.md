@@ -18,6 +18,20 @@ There is no passphrase recovery, and you are responsible for your backups.
 
 To run or change the app from source, continue below. See [changing Secret Sauce](docs/CUSTOMIZING.md).
 
+## Screenshots
+
+The screenshots show sample entries, not real data.
+
+![Welcome screen](docs/screenshots/welcome.png)
+
+![Your journals: each one has its own passphrase](docs/screenshots/journals.png)
+
+![Writing and reading entries, light theme](docs/screenshots/journal-light.png)
+
+![The same journal in the dark theme](docs/screenshots/journal-dark.png)
+
+![Settings: the optional secret key explained](docs/screenshots/secret-key.png)
+
 ## Requirements
 
 - macOS or Linux
